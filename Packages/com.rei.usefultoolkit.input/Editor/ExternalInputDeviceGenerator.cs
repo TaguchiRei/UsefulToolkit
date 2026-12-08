@@ -14,8 +14,7 @@ namespace UsefulToolkit.Editor.Input
     /// <summary>
     /// <see cref="ExternalInputDefinition"/>から、外部入力を受ける仮想InputDeviceを生成する。
     ///
-    /// 生成するのは state 構造体・InputDevice派生・登録コード・スロットのenum・
-    /// IExternalInputDeviceBridgeの実装と、それらを収めるアセンブリ定義。
+    /// 生成するのは state 構造体・InputDevice派生・登録コード・スロットのenumと、それらを収めるアセンブリ定義。
     /// スロットのenumは他の入力用enumと同じ Input フォルダへ、それ以外は InputDevice フォルダへ出力する。
     /// 出力先のルートと名前空間は UsefulToolkit/Settings のコード生成設定に従う。
     ///
@@ -34,11 +33,9 @@ namespace UsefulToolkit.Editor.Input
         /// </summary>
         private const string DeviceFolderName = "InputDevice";
 
-        private const string InitializerClassName = "InputInitializer";
         private const string DeviceClassName = "UsefulInputDevice";
         private const string StateStructName = "UsefulInputState";
         private const string RegistrationClassName = "UsefulInputDeviceRegistration";
-        private const string BridgeClassName = "UsefulInputDeviceBridge";
         private const string SlotEnumName = "ExternalInputs";
 
         /// <summary> 生成物が名乗るデバイスのレイアウト名。InputActionAssetのパスに現れる </summary>
@@ -108,10 +105,6 @@ namespace UsefulToolkit.Editor.Input
                 GenerateType.Runtime, DeviceFolderName);
             FileGenerator.AutoGenerateFile($"{RegistrationClassName}.cs", BuildRegistrationSource(ns),
                 GenerateType.Runtime, DeviceFolderName);
-            FileGenerator.AutoGenerateFile($"{BridgeClassName}.cs", BuildBridgeSource(slots, ns),
-                GenerateType.Runtime, DeviceFolderName);
-
-            WarnIfInitializerCannotSeeDevice(deviceAssemblyName);
 
             ExternalInputManifest.Save(slots);
 
@@ -181,7 +174,7 @@ namespace UsefulToolkit.Editor.Input
         /// <param name="enumAssemblyName">スロットのenumを持つアセンブリ名。デバイス側に置く場合はnull</param>
         private static string BuildAssemblyDefinition(string assemblyName, string ns, string enumAssemblyName)
         {
-            var references = new List<string> { "Unity.InputSystem", "UsefulToolkit.Input.BlackBoard.Runtime" };
+            var references = new List<string> { "Unity.InputSystem" };
 
             if (enumAssemblyName != null) references.Add(enumAssemblyName);
 
@@ -412,98 +405,6 @@ namespace UsefulToolkit.Editor.Input
             return builder.ToString();
         }
 
-        /// <summary>
-        /// IExternalInputDeviceBridge実装のソースを組み立てる。
-        ///
-        /// 型の検査はUnsafeUtility.Asで行い、ボックス化を避ける。
-        /// 毎フレーム呼ばれうる経路の為。
-        /// </summary>
-        /// <param name="slots">生成対象のスロット</param>
-        /// <param name="ns">生成先の名前空間</param>
-        private static string BuildBridgeSource(List<ExternalInputSlot> slots, string ns)
-        {
-            var builder = new StringBuilder();
-
-            AppendHeader(builder);
-            builder.AppendLine("using System;");
-            builder.AppendLine("using Unity.Collections.LowLevel.Unsafe;");
-            builder.AppendLine("using UnityEngine;");
-            builder.AppendLine("using UnityEngine.InputSystem;");
-            builder.AppendLine("using UsefulToolkit.BlackBoard.Input;");
-            builder.AppendLine();
-            builder.AppendLine($"namespace {ns}");
-            builder.AppendLine("{");
-            builder.AppendLine("    /// <summary>");
-            builder.AppendLine($"    /// 外部入力を {DeviceClassName} へ書き込む橋渡し。");
-            builder.AppendLine("    /// 生成された InputInitializer が生成して InputManager へ渡す。");
-            builder.AppendLine("    /// </summary>");
-            builder.AppendLine($"    public sealed class {BridgeClassName} : IExternalInputDeviceBridge");
-            builder.AppendLine("    {");
-            builder.AppendLine($"        public bool TryWrite<TValue>(Enum slot, TValue value) " +
-                               "where TValue : unmanaged");
-            builder.AppendLine("        {");
-            builder.AppendLine($"            if (slot is not {SlotEnumName} target)");
-            builder.AppendLine("            {");
-            builder.AppendLine($"                Debug.LogError($\"[UsefulToolkit.Input] " +
-                               $"[{{slot}}] は {SlotEnumName} ではない為、書き込めません。\");");
-            builder.AppendLine("                return false;");
-            builder.AppendLine("            }");
-            builder.AppendLine();
-            builder.AppendLine($"            var device = InputSystem.GetDevice<{DeviceClassName}>();");
-            builder.AppendLine();
-            builder.AppendLine("            if (device == null)");
-            builder.AppendLine("            {");
-            builder.AppendLine($"                Debug.LogError(\"[UsefulToolkit.Input] " +
-                               $"{DeviceClassName} が生成されていない為、書き込めません。\");");
-            builder.AppendLine("                return false;");
-            builder.AppendLine("            }");
-            builder.AppendLine();
-            builder.AppendLine("            switch (target)");
-            builder.AppendLine("            {");
-
-            foreach (var slot in slots)
-            {
-                string writeType = WriteTypeOf(slot.ValueType);
-                string readValue = $"UnsafeUtility.As<TValue, {writeType}>(ref value)";
-
-                // Buttonはboolで受け取り、state構造体のfloatへ 1 / 0 として書き込む
-                string deltaValue = slot.ValueType == ExternalInputValueType.Button
-                    ? $"{readValue} ? 1f : 0f"
-                    : readValue;
-
-                builder.AppendLine($"                case {SlotEnumName}.{slot.Name}:");
-                builder.AppendLine($"                    if (typeof(TValue) != typeof({writeType}))");
-                builder.AppendLine($"                        return TypeMismatch(target, typeof({writeType}), " +
-                                   "typeof(TValue));");
-                builder.AppendLine($"                    InputSystem.QueueDeltaStateEvent(device.{slot.Name}, " +
-                                   $"{deltaValue});");
-                builder.AppendLine("                    return true;");
-                builder.AppendLine();
-            }
-
-            builder.AppendLine("                default:");
-            builder.AppendLine($"                    Debug.LogError($\"[UsefulToolkit.Input] " +
-                               "スロット [{target}] は生成されていません。\");");
-            builder.AppendLine("                    return false;");
-            builder.AppendLine("            }");
-            builder.AppendLine("        }");
-            builder.AppendLine();
-            builder.AppendLine("        /// <summary>");
-            builder.AppendLine("        /// 宣言された型と書き込もうとした型が食い違う旨をエラーログに出す。");
-            builder.AppendLine("        /// </summary>");
-            builder.AppendLine($"        private static bool TypeMismatch({SlotEnumName} slot, " +
-                               "Type expected, Type actual)");
-            builder.AppendLine("        {");
-            builder.AppendLine("            Debug.LogError($\"[UsefulToolkit.Input] スロット [{slot}] は " +
-                               "{expected.Name} 型として宣言されている為、{actual.Name} 型では書き込めません。\");");
-            builder.AppendLine("            return false;");
-            builder.AppendLine("        }");
-            builder.AppendLine("    }");
-            builder.AppendLine("}");
-
-            return builder.ToString();
-        }
-
         private static void AppendHeader(StringBuilder builder)
         {
             builder.AppendLine("// このファイルはUsefulToolkit.Inputによって自動生成されています。直接編集しないでください。");
@@ -521,15 +422,6 @@ namespace UsefulToolkit.Editor.Input
                 ExternalInputValueType.Integer => "int",
                 _ => "float",
             };
-        }
-
-        /// <summary>
-        /// スロットの値型に対応する、WriteExternalInput で受け付ける型。
-        /// Buttonだけはstate構造体のフィールド型(float)と異なりboolで受け付ける。
-        /// </summary>
-        private static string WriteTypeOf(ExternalInputValueType valueType)
-        {
-            return valueType == ExternalInputValueType.Button ? "bool" : FieldTypeOf(valueType);
         }
 
         /// <summary> スロットの値型に対応する、InputSystemのコントロールレイアウト名 </summary>
@@ -587,39 +479,6 @@ namespace UsefulToolkit.Editor.Input
 
             return AssetDatabase.LoadAssetAtPath<ExternalInputDefinition>(
                 AssetDatabase.GUIDToAssetPath(guids[0]));
-        }
-
-        /// <summary>
-        /// 生成された InputInitializer のアセンブリが仮想デバイスのアセンブリを参照していない場合に警告する。
-        /// InputInitializer はブリッジを生成して渡す為、参照が無いと override を有効にできない。
-        /// 利用者のasmdefの自動編集は行わない。
-        /// </summary>
-        /// <param name="deviceAssemblyName">仮想デバイスのアセンブリ名</param>
-        private static void WarnIfInitializerCannotSeeDevice(string deviceAssemblyName)
-        {
-            string initializerPath = AssetDatabase.FindAssets($"{InitializerClassName} t:MonoScript")
-                .Select(AssetDatabase.GUIDToAssetPath)
-                .FirstOrDefault(path => Path.GetFileNameWithoutExtension(path) == InitializerClassName);
-
-            // InputInitializer がまだ生成されていなければ、参照を確かめる相手がいない
-            if (initializerPath == null) return;
-
-            string asmdefPath = FindCoveringAsmdefPath(Path.GetDirectoryName(initializerPath));
-
-            if (asmdefPath == null)
-            {
-                Debug.LogWarning(
-                    $"[UsefulToolkit.Input] {InitializerClassName} が Assembly-CSharp にある為、" +
-                    $"アセンブリ定義 '{deviceAssemblyName}' を参照できません。" +
-                    $"{InitializerClassName} をアセンブリ定義のあるフォルダへ移してください。");
-                return;
-            }
-
-            if (File.ReadAllText(asmdefPath).Contains($"\"{deviceAssemblyName}\"")) return;
-
-            Debug.LogWarning(
-                $"[UsefulToolkit.Input] '{asmdefPath}' が '{deviceAssemblyName}' を参照していない為、" +
-                $"{InitializerClassName} から {BridgeClassName} を生成できません。参照へ追加してください。");
         }
 
         /// <summary>
