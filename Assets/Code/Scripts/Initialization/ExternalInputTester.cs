@@ -10,16 +10,9 @@ using UsefulToolkit.Initialization;
 namespace Sandbox.Initialization
 {
     /// <summary>
-    /// 外部入力(生成された仮想デバイス)の動作を確認するためのテスト用ハーネス。
-    ///
-    /// 上段 : ExternalTest マップの有効状態と、ReadValue / GetPhase で読んだ現在値。
-    /// 中段 : 登録したコールバックの回数と最新値。
-    /// 下段 : WriteExternalInput による書き込みと、ExternalTest マップの有効・無効の切り替え。
-    ///
+    /// 外部入力(生成された仮想デバイス)の動作を確認するためのテスト用 Initializer。ExternalInputTest シーンの Compositor に配線して使う。
     /// InputActionAsset の ExternalTest マップは、Move が &lt;UsefulInput&gt;/MoveStick、
     /// Attack が &lt;UsefulInput&gt;/Attack にバインドされている前提。
-    ///
-    /// ExternalInputTest シーンの Compositor に配線して使う。テスト専用。
     /// </summary>
     public sealed class ExternalInputTester : InitializerBase
     {
@@ -82,6 +75,9 @@ namespace Sandbox.Initialization
             _lastAttackLog = $"{context.phase} / {context.ReadValue<float>():0.00}";
         }
 
+        // 上段 : ExternalTest マップの有効状態と、ReadValue / GetPhase で読んだ現在値
+        // 中段 : 登録したコールバックの回数と最新値
+        // 下段 : WriteExternalInput による書き込みと、ExternalTest マップの有効・無効の切り替え
         private void OnGUI()
         {
             if (!Initialized) return;

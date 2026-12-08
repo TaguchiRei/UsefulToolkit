@@ -11,19 +11,17 @@ using UsefulToolkit.Utility;
 namespace UsefulToolkit.EngineAdapter.Input
 {
     /// <summary>
-    /// 入力の状態そのもの。有効なActionMapと入力全体の有効・無効を保持し、InputActionAssetをその写しに保つ。
-    ///
-    /// 状態として持つのはこの2つだけで、コールバックの多重配信や値の読み取りは InputAction に任せる。
-    /// 入力コールバックのハンドラは InputAction のイベントへ直接繋ぎ、この型が覚えておくのは
-    /// 重複登録の検出と <see cref="Dispose"/> での一括解除に使う登録の一覧だけになる。
-    ///
-    /// ActionMapの有効状態の正本はこの型で、InputActionAssetの有効状態を直接変えてはいけない。
-    /// map / action は公開APIの境界でenumから名前の文字列へ変換し、内部では文字列で扱う。
-    /// nullの扱いは、状態を変える操作と登録は例外、値を読むだけの問い合わせは安全な既定値、で統一している。
+    /// 入力の状態。有効なActionMapと入力全体の有効・無効を保持し、InputActionAssetへ反映する。
+    /// InputActionAssetのActionMapの有効状態を直接変えてはいけない。
     /// </summary>
     [RegisterBoard(typeof(InputBoard))]
     public sealed class InputState : GameStateBase, IInputState, IDisposable
     {
+        // 状態として持つのは有効なActionMapと入力全体の有効・無効だけで、コールバックの多重配信や値の読み取りは InputAction に任せる。
+        // ハンドラは InputAction のイベントへ直接繋ぎ、登録の一覧は重複の検出と Dispose での一括解除にだけ使う。
+        // map / action は公開APIの境界でenumから名前の文字列へ変換し、内部では文字列で扱う。
+        // nullの扱いは、状態を変える操作と登録は例外、値を読むだけの問い合わせは安全な既定値、で統一している。
+
         /// <summary> 外部入力を受ける仮想デバイスのレイアウト名 </summary>
         private const string ExternalInputDeviceLayout = "UsefulInput";
 
@@ -49,7 +47,6 @@ namespace UsefulToolkit.EngineAdapter.Input
 
         /// <summary>
         /// InputActionAssetを受け取り、開始時のActionMapを反映する。
-        /// 接続前のActionMapの有効状態は不定なので、全て無効にしてから反映する。
         /// </summary>
         /// <param name="actionAsset">写しとして扱うInputActionAsset</param>
         /// <param name="startActionMap">開始時に有効にするActionMap名。空の場合は全てのActionMapを有効にする</param>
@@ -70,6 +67,7 @@ namespace UsefulToolkit.EngineAdapter.Input
                 _activeActionMaps.Add(startActionMap);
             }
 
+            // 生成前のActionMapの有効状態は不定なので、全て無効にしてから反映する
             ApplyExclusive();
         }
 
@@ -83,10 +81,10 @@ namespace UsefulToolkit.EngineAdapter.Input
 
         /// <summary>
         /// 解除されていない入力コールバックを全て解除し、InputActionAssetを無効にする。
-        /// InputActionAssetはプレイ終了後も残るため、解除し忘れたハンドラが次のプレイへ持ち越されないようにする。
         /// </summary>
         public void Dispose()
         {
+            // InputActionAssetはプレイ終了後も残るため、解除し忘れたハンドラが次のプレイへ持ち越されないようにする
             for (int i = _registrations.Count - 1; i >= 0; i--)
             {
                 _registrations[i].Detach();
@@ -306,7 +304,7 @@ namespace UsefulToolkit.EngineAdapter.Input
 
         /// <summary>
         /// 有効にすべきActionMapとの差分だけをInputActionAssetへ反映する。
-        /// 有効なままのActionMapには触れないため、進行中の入力は中断されない。
+        /// 有効なままのActionMapの進行中の入力は保たれる。
         /// </summary>
         private void Apply()
         {
@@ -325,7 +323,7 @@ namespace UsefulToolkit.EngineAdapter.Input
 
         /// <summary>
         /// 全ActionMapを一度無効にしてから、有効にすべきActionMapだけを有効にする。
-        /// 有効なままのActionMapも張り直すため、進行中の入力は打ち切られる。
+        /// 有効なままのActionMapも含め、進行中の入力は打ち切られる。
         /// </summary>
         private void ApplyExclusive()
         {

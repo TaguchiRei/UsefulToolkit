@@ -10,14 +10,8 @@ using UsefulToolkit.Initialization;
 namespace Sandbox.Initialization
 {
     /// <summary>
-    /// 入力管理を実機で確認するためのテスト用ハーネス。
-    ///
-    /// 上段 : <see cref="IInputState"/> の状態(InputEnabled / ActiveActionMaps / ReadValue / GetPhase)。
-    /// 中段 : フェーズ別の登録メソッド6種それぞれの発火回数と、変更通知の受信状況。
-    /// 下段 : ActionMap切り替え・入力の有効無効と、重複登録の確認。
-    ///
-    /// Attack には6種の登録メソッドで別々のハンドラを登録し、どのフェーズで呼ばれたかを数える。
-    /// UsefulToolkitPersistentシーンのGameCompositorに配線して使う。テスト専用。
+    /// <see cref="IInputState"/> を実機で確認するためのテスト用 Initializer。
+    /// UsefulToolkitPersistent シーンの Compositor に配線して使う。
     /// </summary>
     public sealed class InputStateTester : InitializerBase
     {
@@ -45,11 +39,10 @@ namespace Sandbox.Initialization
 
         /// <summary>
         /// IInputStateを取得し、変更通知の購読とコールバック登録を行う。
-        /// InputInitializerはInitializeOrderConst.InitializerEarlyを宣言しており、
-        /// このクラスは未宣言(0)なので生成されるInitializeAllでは必ず後になる。
         /// </summary>
         public override void Initialize(IBlackBoard blackBoard)
         {
+            // InputInitializer は InitializerEarly、このクラスは未宣言(0)なので、生成される InitializeAll では必ず後になる
             if (!blackBoard.TryGetStateBoard<InputBoard>(out var inputBoard) ||
                 !inputBoard.TryGetGameState<IInputState>(out _inputState))
             {
@@ -148,6 +141,9 @@ namespace Sandbox.Initialization
             return string.Join(", ", _inputState.ActiveActionMaps);
         }
 
+        // 上段 : IInputState の状態(InputEnabled / ActiveActionMaps / ReadValue / GetPhase)
+        // 中段 : Attack に6種の登録メソッドで別々に付けたハンドラの、フェーズ別の発火回数と、変更通知の受信状況
+        // 下段 : ActionMap切り替え・入力の有効無効と、重複登録の確認
         private void OnGUI()
         {
             if (!Initialized) return;

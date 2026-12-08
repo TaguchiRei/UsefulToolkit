@@ -11,11 +11,9 @@ namespace UsefulToolkit.Initialization
 {
     /// <summary>
     /// 入力システムを初期化する Initializer。常駐シーンへ置く。
-    ///
     /// <see cref="InputState"/> を生成して InputBoard へ <see cref="IInputState"/> として登録する。
-    /// 入力を使う側は InputBoard から IInputState を取得するだけでよく、この型を意識する必要は無い。
-    /// IInputState を読む Initializer より先に初期化される実行順を宣言している。
     /// </summary>
+    // IInputState を読む Initializer より先に初期化する
     [InitializeOrder(InitializeOrderConst.InitializerEarly)]
     public sealed class InputInitializer : InitializerBase
     {

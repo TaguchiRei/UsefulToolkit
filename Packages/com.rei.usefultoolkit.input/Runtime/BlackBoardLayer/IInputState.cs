@@ -6,14 +6,9 @@ using UsefulToolkit.BlackBoard.BlackBoard;
 namespace UsefulToolkit.BlackBoard.Input
 {
     /// <summary>
-    /// 入力の窓口。InputBoard から取得し、入力に関わる操作はすべてこの型を通して行う。
-    ///
-    /// 状態の確認、入力コールバックの登録、ActionMap と入力全体の有効・無効の切り替え、
-    /// 外部入力の書き込みを受け持つ。map / action / slot には自動生成された enum を渡す。
-    ///
-    /// 入力コールバックの登録はフェーズの組み合わせごとにメソッドを分けている。
-    /// 戻り値の IDisposable を Dispose すると登録が解除される。解除は登録した側の責任で、
-    /// シーンをまたいで残る登録は OnDestroy などで必ず Dispose すること。
+    /// 入力の状態の確認、入力コールバックの登録、ActionMap と入力全体の有効・無効の切り替え、外部入力の書き込みを行う窓口。
+    /// InputBoard から取得し、map / action / slot には自動生成された enum を渡す。
+    /// 入力コールバックの登録が返す IDisposable は、登録した側が OnDestroy などで必ず Dispose すること。
     /// </summary>
     public interface IInputState : IStateGetter
     {
@@ -38,7 +33,7 @@ namespace UsefulToolkit.BlackBoard.Input
 
         /// <summary>
         /// 指定したActionの現在値を読み出す。Actionが見つからない場合はdefaultを返す。
-        /// 毎フレーム呼ばれうる経路のため、map・actionがnullでも例外は投げずdefaultを返す。
+        /// map・actionがnullの場合もdefaultを返す。
         ///
         /// enum値をEnum型の引数へ渡す時点でボックス化による確保が起きる。
         /// 毎フレーム呼ぶ場合は、呼び出し側でstatic readonly Enumとして保持しておくと確保を避けられる。
@@ -76,7 +71,7 @@ namespace UsefulToolkit.BlackBoard.Input
 
         /// <summary>
         /// started と performed で呼ばれるハンドラを登録する。
-        /// ハンドラはエンジン側のActionの発火へ直接繋がる。CallbackContext はハンドラの中でだけ有効。
+        /// CallbackContext はハンドラの中でだけ有効。
         /// 値の型がActionと食い違う場合は、発火時に ReadValue が例外を出す。
         /// </summary>
         /// <param name="map">ActionMapを表すenum</param>
@@ -116,7 +111,7 @@ namespace UsefulToolkit.BlackBoard.Input
 
         /// <summary>
         /// 指定したActionMapだけを有効にする。他の有効なActionMapは全て無効になる。
-        /// 有効なままのActionMapも張り直すため、進行中の入力は打ち切られる。
+        /// 有効なままのActionMapも含め、進行中の入力は打ち切られる。
         /// </summary>
         /// <param name="map">有効にするActionMapを表すenum</param>
         /// <exception cref="ArgumentNullException">mapがnullのときに出力</exception>
@@ -143,8 +138,7 @@ namespace UsefulToolkit.BlackBoard.Input
         void DisableInput();
 
         /// <summary>
-        /// 外部入力スロットへ値を書き込む。書き込んだ値は仮想デバイスを経由して、
-        /// バインドされたActionの入力として届く。
+        /// 外部入力スロットへ値を書き込む。書き込んだ値は、スロットにバインドしたActionの入力として届く。
         /// Buttonのスロットはbool、それ以外は宣言した型で書き込む。型が違う場合はエラーログを出して何もしない。
         /// </summary>
         /// <param name="slot">書き込み先のスロットを表すenum</param>

@@ -6,7 +6,7 @@ namespace UsefulToolkit.Editor.Input
 {
     /// <summary>
     /// 常駐シーンの生成時に、<see cref="InputInitializer"/> を "UsefulToolkit System" ルートへ載せる
-    /// <see cref="IPersistentSceneContributor"/> 実装。既に載っている場合は何もしない。
+    /// <see cref="IPersistentSceneContributor"/> 実装。
     /// </summary>
     internal sealed class InputPersistentSceneContributor : IPersistentSceneContributor
     {
