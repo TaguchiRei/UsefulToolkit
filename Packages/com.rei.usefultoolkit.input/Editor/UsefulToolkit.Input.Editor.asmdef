@@ -3,7 +3,6 @@
     "rootNamespace": "UsefulToolkit.Editor",
     "references": [
         "UsefulToolkit.Input.Runtime",
-        "UsefulToolkit.Input.Application.Runtime",
         "UsefulToolkit.Input.BlackBoard.Runtime",
         "UsefulToolkit.Input.External.Runtime",
         "UsefulToolkit.Input.EngineAdapter.Runtime",
