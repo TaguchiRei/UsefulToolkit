@@ -33,5 +33,6 @@ EditorBuildSettings:
     path: Assets/Level/Scenes/Test/ExternalInputTest.unity
     guid: ce638bcef0e3b7c46b7055e67250b05b
   m_configObjects:
+    com.unity.addressableassets: {fileID: 11400000, guid: 4d098c22a3f41f349b85376bcc6b537d, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0
