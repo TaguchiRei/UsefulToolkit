@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Default Local Group
+  m_EditorClassIdentifier: Unity.Addressables.Editor::UnityEditor.AddressableAssets.Settings.AddressableAssetGroup
+  m_GroupName: Default Local Group
+  m_GUID: 885d34f20c2a69548bf010fdb4151c77
+  m_SerializeEntries:
+  - m_GUID: 2271ae739173f1f448a0162681aa87d2
+    m_Address: BlueCube
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - cubes
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ce5b2fd0dda84d349a3cc562905f9525
+    m_Address: RedCube
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - cubes
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: 3e9a01899c823a844a2eca876da0c7ae, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 10df1acfa6c2a2a4bb1269e36cd74363, type: 2}
+    - {fileID: 11400000, guid: 7c860dee23dc4594696190ea465c7ce7, type: 2}
