@@ -1,15 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
+using UnityEngine.InputSystem;
 using UsefulToolkit.BlackBoard.BlackBoard;
 
 namespace UsefulToolkit.BlackBoard.Input
 {
     /// <summary>
-    /// 入力の読み取り面。BlackBoardへ載せるのはこの型だけになる。
-    ///
-    /// 公開するのは現在の状態の確認と、入力に対するコールバックの登録の2つに限る。
-    /// ActionMapの切り替えや入力の有効・無効といった状態を変更する操作は
-    /// <see cref="IInputController"/> にあり、そちらはDIコンテナ経由でのみ配られる。
+    /// 入力の状態の確認、入力コールバックの登録、ActionMap と入力全体の有効・無効の切り替え、外部入力の書き込みを行う窓口。
+    /// InputBoard から取得し、map / action / slot には自動生成された enum を渡す。
+    /// 入力コールバックの登録が返す IDisposable は、登録した側が OnDestroy などで必ず Dispose すること。
     /// </summary>
     public interface IInputState : IStateGetter
     {
@@ -33,40 +32,64 @@ namespace UsefulToolkit.BlackBoard.Input
         bool IsActionMapActive<TMap>(TMap map) where TMap : struct, Enum;
 
         /// <summary>
-        /// 指定したActionの現在値を読み出す。
-        /// エンジンが繋がっていない、またはActionが見つからない場合はPhaseがDisabledのInputContextを返す。
-        /// 毎フレーム呼ばれうる経路のため、map・actionがnullでも例外は投げずDisabledを返す。
+        /// 指定したActionの現在値を読み出す。Actionが見つからない場合はdefaultを返す。
+        /// map・actionがnullの場合もdefaultを返す。
         ///
-        /// 内部では確保を行わないが、enum値をEnum型の引数へ渡す時点でボックス化による確保が起きる。
+        /// enum値をEnum型の引数へ渡す時点でボックス化による確保が起きる。
         /// 毎フレーム呼ぶ場合は、呼び出し側でstatic readonly Enumとして保持しておくと確保を避けられる。
         /// <code>
         /// private static readonly Enum PlayerMap = ActionMaps.Player;
         /// private static readonly Enum MoveAction = PlayerActions.Move;
         ///
         /// // Update内
-        /// var context = inputState.ReadValue&lt;Vector2&gt;(PlayerMap, MoveAction);
+        /// var move = inputState.ReadValue&lt;Vector2&gt;(PlayerMap, MoveAction);
         /// </code>
         /// </summary>
         /// <param name="map">ActionMapを表すenum</param>
         /// <param name="action">Actionを表すenum</param>
-        InputContext<TValue> ReadValue<TValue>(Enum map, Enum action) where TValue : unmanaged;
+        TValue ReadValue<TValue>(Enum map, Enum action) where TValue : struct;
 
         /// <summary>
-        /// 指定したActionの入力コールバックを登録する。
-        /// started / performed / canceled は1本のコールバックへまとめて届くため、
-        /// 区別が必要な場合は<see cref="InputContext{TValue}.Phase"/>で判定する。
-        ///
-        /// ハンドラはエンジン側のActionの発火へ直接繋がる。値の型がActionと食い違う場合は、
-        /// 登録時ではなく発火時にエンジン側が例外を出す。
+        /// 指定したActionの現在のフェーズを返す。Actionが見つからない場合はDisabledを返す。
+        /// フェーズの通知が当てにならないデバイスでは、コールバックの代わりにこれで判定する。
+        /// </summary>
+        /// <param name="map">ActionMapを表すenum</param>
+        /// <param name="action">Actionを表すenum</param>
+        InputActionPhase GetPhase(Enum map, Enum action);
+
+        /// <summary> started で呼ばれるハンドラを登録する。 </summary>
+        /// <inheritdoc cref="RegisterInputStartedPerformed"/>
+        IDisposable RegisterInputStarted(Enum map, Enum action, Action<InputAction.CallbackContext> handler);
+
+        /// <summary> performed で呼ばれるハンドラを登録する。 </summary>
+        /// <inheritdoc cref="RegisterInputStartedPerformed"/>
+        IDisposable RegisterInputPerformed(Enum map, Enum action, Action<InputAction.CallbackContext> handler);
+
+        /// <summary> canceled で呼ばれるハンドラを登録する。 </summary>
+        /// <inheritdoc cref="RegisterInputStartedPerformed"/>
+        IDisposable RegisterInputCanceled(Enum map, Enum action, Action<InputAction.CallbackContext> handler);
+
+        /// <summary>
+        /// started と performed で呼ばれるハンドラを登録する。
+        /// CallbackContext はハンドラの中でだけ有効。
+        /// 値の型がActionと食い違う場合は、発火時に ReadValue が例外を出す。
         /// </summary>
         /// <param name="map">ActionMapを表すenum</param>
         /// <param name="action">Actionを表すenum</param>
         /// <param name="handler">入力時に実行するハンドラ</param>
         /// <returns>Disposeすると登録を解除できる</returns>
         /// <exception cref="ArgumentNullException">map・action・handlerがnullのときに出力</exception>
-        /// <exception cref="InvalidOperationException">同じハンドラが既に登録されているときに出力</exception>
-        IDisposable RegisterInput<TValue>(Enum map, Enum action, Action<InputContext<TValue>> handler)
-            where TValue : unmanaged;
+        /// <exception cref="ArgumentException">map・actionに対応するActionが見つからないときに出力</exception>
+        /// <exception cref="InvalidOperationException">同じActionへ同じハンドラが既に登録されているときに出力</exception>
+        IDisposable RegisterInputStartedPerformed(Enum map, Enum action, Action<InputAction.CallbackContext> handler);
+
+        /// <summary> started と canceled で呼ばれるハンドラを登録する。 </summary>
+        /// <inheritdoc cref="RegisterInputStartedPerformed"/>
+        IDisposable RegisterInputStartedCanceled(Enum map, Enum action, Action<InputAction.CallbackContext> handler);
+
+        /// <summary> performed と canceled で呼ばれるハンドラを登録する。 </summary>
+        /// <inheritdoc cref="RegisterInputStartedPerformed"/>
+        IDisposable RegisterInputPerformedCanceled(Enum map, Enum action, Action<InputAction.CallbackContext> handler);
 
         /// <summary>
         /// 入力の有効・無効が変わった際に実行するアクションを登録する。
@@ -85,5 +108,42 @@ namespace UsefulToolkit.BlackBoard.Input
         /// <exception cref="ArgumentNullException">changedActionにActionが設定されていないときに出力</exception>
         /// <exception cref="InvalidOperationException">同じアクションが既に登録されているときに出力</exception>
         IDisposable RegisterEventOnActiveActionMapsChanged(ActionEntry changedAction);
+
+        /// <summary>
+        /// 指定したActionMapだけを有効にする。他の有効なActionMapは全て無効になる。
+        /// 有効なままのActionMapも含め、進行中の入力は打ち切られる。
+        /// </summary>
+        /// <param name="map">有効にするActionMapを表すenum</param>
+        /// <exception cref="ArgumentNullException">mapがnullのときに出力</exception>
+        void SwitchActionMap(Enum map);
+
+        /// <summary>
+        /// 指定したActionMapを、現在有効なものへ追加で有効にする。他のActionMapの進行中の入力は保たれる。
+        /// </summary>
+        /// <param name="map">有効にするActionMapを表すenum</param>
+        /// <exception cref="ArgumentNullException">mapがnullのときに出力</exception>
+        void EnableActionMap(Enum map);
+
+        /// <summary>
+        /// 指定したActionMapを無効にする。他のActionMapの進行中の入力は保たれる。
+        /// </summary>
+        /// <param name="map">無効にするActionMapを表すenum</param>
+        /// <exception cref="ArgumentNullException">mapがnullのときに出力</exception>
+        void DisableActionMap(Enum map);
+
+        /// <summary> 入力全体を有効にする。 </summary>
+        void EnableInput();
+
+        /// <summary> 入力全体を無効にする。有効なActionMapの内容は保持される。 </summary>
+        void DisableInput();
+
+        /// <summary>
+        /// 外部入力スロットへ値を書き込む。書き込んだ値は、スロットにバインドしたActionの入力として届く。
+        /// Buttonのスロットはbool、それ以外は宣言した型で書き込む。型が違う場合はエラーログを出して何もしない。
+        /// </summary>
+        /// <param name="slot">書き込み先のスロットを表すenum</param>
+        /// <param name="value">書き込む値</param>
+        /// <exception cref="ArgumentNullException">slotがnullのときに出力</exception>
+        void WriteExternalInput<TValue>(Enum slot, TValue value) where TValue : struct;
     }
 }

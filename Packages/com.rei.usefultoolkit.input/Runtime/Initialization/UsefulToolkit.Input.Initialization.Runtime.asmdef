@@ -2,7 +2,6 @@
     "name": "UsefulToolkit.Input.Initialization.Runtime",
     "rootNamespace": "UsefulToolkit.Initialization",
     "references": [
-        "UsefulToolkit.Input.Application.Runtime",
         "UsefulToolkit.Input.BlackBoard.Runtime",
         "UsefulToolkit.Input.External.Runtime",
         "UsefulToolkit.Input.EngineAdapter.Runtime",
@@ -12,7 +11,8 @@
         "UsefulToolkit.Framework.BlackBoard.Runtime",
         "UsefulToolkit.Framework.External.Runtime",
         "UsefulToolkit.Framework.EngineAdapter.Runtime",
-        "UsefulToolkit.Utility"
+        "UsefulToolkit.Utility",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
