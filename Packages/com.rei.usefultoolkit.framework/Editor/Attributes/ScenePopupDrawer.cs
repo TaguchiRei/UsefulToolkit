@@ -3,32 +3,26 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
-using UnityEngine;
 using UsefulToolkit.Attributes;
 
 namespace UsefulToolkit.Editor.Attributes
 {
     /// <summary>
     /// <see cref="ScenePopupAttribute"/> の描画。プロジェクト内の全シーンアセットを描画時に列挙し、
-    /// 選択されたシーンのパスを string プロパティへ書き込む。先頭は常に「(なし)」。
-    ///
-    /// 表示は**シーン名のみ**。<see cref="EditorGUI.Popup(Rect,string,int,string[])"/> は項目中の '/' を
-    /// サブメニュー区切りとして扱うため、表示文字列にパス区切りを入れない
-    /// (入れると全フォルダを辿らないと選べない階層メニューになる)。同名シーンがある時だけ
-    /// 親フォルダ名を「 — 」で添えて区別する。保存されるのは常にフルパスなので識別は一意。
-    /// 保存済みのパスが現在存在しない場合は [missing] 付きで選択肢に残す。
+    /// 選択されたシーンのパスを string プロパティへ書き込む。
     /// </summary>
     [CustomPropertyDrawer(typeof(ScenePopupAttribute))]
-    public class ScenePopupDrawer : PropertyDrawer
+    public class ScenePopupDrawer : PopupDrawerBase
     {
-        private const string NoneLabel = "(なし)";
-
-        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
+        // 表示はシーン名だけにする。パスを出すと '/' がサブメニューの区切りになり、全フォルダを辿らないと選べない。
+        // 同名シーンがある時だけ親フォルダ名で区別する。保存するのはフルパスなので、識別は一意になる。
+        protected override bool TryGetOptions(SerializedProperty property, out object[] values, out string[] labels)
         {
             if (property.propertyType != SerializedPropertyType.String)
             {
-                EditorGUI.PropertyField(position, property, label);
-                return;
+                values = null;
+                labels = null;
+                return false;
             }
 
             string[] scenePaths = AssetDatabase.FindAssets("t:SceneAsset")
@@ -37,40 +31,14 @@ namespace UsefulToolkit.Editor.Attributes
                 .OrderBy(path => path, StringComparer.Ordinal)
                 .ToArray();
 
-            string[] displayNames = BuildDisplayNames(scenePaths);
+            values = scenePaths.Cast<object>().ToArray();
+            labels = BuildDisplayNames(scenePaths);
+            return true;
+        }
 
-            var options = new List<string> { NoneLabel };
-            options.AddRange(displayNames);
-
-            string stored = property.stringValue;
-            int current = 0;
-
-            if (!string.IsNullOrEmpty(stored))
-            {
-                int found = Array.IndexOf(scenePaths, stored);
-                if (found >= 0)
-                {
-                    current = found + 1;
-                }
-                else
-                {
-                    options.Add($"[missing] {SceneNameOf(stored)}");
-                    current = options.Count - 1;
-                }
-            }
-
-            EditorGUI.BeginProperty(position, label, property);
-
-            int selected = EditorGUI.Popup(position, label.text, current, options.ToArray());
-
-            if (selected != current)
-            {
-                property.stringValue = selected >= 1 && selected <= scenePaths.Length
-                    ? scenePaths[selected - 1]
-                    : string.Empty;
-            }
-
-            EditorGUI.EndProperty();
+        protected override string GetMissingLabel(object storedValue)
+        {
+            return SceneNameOf((string)storedValue);
         }
 
         /// <summary>

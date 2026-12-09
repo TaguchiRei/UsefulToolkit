@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEditor;
@@ -9,58 +10,34 @@ using UsefulToolkit.Attributes;
 namespace UsefulToolkit.Editor.Attributes
 {
     /// <summary>
-    /// <see cref="PullDownArrayAttribute"/> が付いたフィールドを、指定メンバーの値を候補にしたポップアップで描画する。
+    /// <see cref="PullDownArrayAttribute"/> の描画。指定メンバーの値を候補にしたポップアップにする。
     /// </summary>
     [CustomPropertyDrawer(typeof(PullDownArrayAttribute))]
-    public class PullDownArrayDrawer : PropertyDrawer
+    public class PullDownArrayDrawer : PopupDrawerBase
     {
         private const BindingFlags MemberBindingFlags =
             BindingFlags.Public | BindingFlags.NonPublic |
             BindingFlags.Static | BindingFlags.Instance |
             BindingFlags.DeclaredOnly;
 
-        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
+        /// <summary>メンバーが見つからないと既にログを出した (型, メンバー名) の組。</summary>
+        private static readonly HashSet<(Type, string)> ReportedMissingMembers = new();
+
+        protected override bool TryGetOptions(SerializedProperty property, out object[] values, out string[] labels)
         {
             var attr = (PullDownArrayAttribute)attribute;
             var target = property.serializedObject.targetObject;
 
-            // 候補が取れない場合は通常の入力欄に戻し、値を編集できる状態を保つ
-            if (!TryGetCandidates(target, attr.MemberName, out object[] candidates) || candidates.Length == 0)
+            // メンバー名の書き間違いは描画では直せないため、通常の入力欄で値を編集できる状態を保つ
+            if (!TryGetCandidates(target, attr.MemberName, out values))
             {
-                EditorGUI.PropertyField(position, property, label);
-                return;
+                ReportMissingMember(target, attr.MemberName);
+                labels = null;
+                return false;
             }
 
-            object currentValue = GetValue(property);
-            int currentIndex = Array.FindIndex(candidates, candidate => IsSameValue(property, candidate, currentValue));
-
-            // 現在値が候補に無いとき、先頭の候補が選ばれているように見えないよう、現在値を先頭に足して選択中にする
-            bool missing = currentIndex < 0;
-            int offset = missing ? 1 : 0;
-
-            var displayNames = new GUIContent[candidates.Length + offset];
-            if (missing)
-            {
-                displayNames[0] = new GUIContent($"(候補に無い: {currentValue ?? "null"})");
-            }
-
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                displayNames[i + offset] = new GUIContent(candidates[i]?.ToString() ?? "null");
-            }
-
-            int selectedIndex = missing ? 0 : currentIndex;
-
-            EditorGUI.BeginProperty(position, label, property);
-
-            int newIndex = EditorGUI.Popup(position, label, selectedIndex, displayNames);
-
-            if (newIndex != selectedIndex && newIndex >= offset)
-            {
-                SetValue(property, candidates[newIndex - offset]);
-            }
-
-            EditorGUI.EndProperty();
+            labels = values.Select(value => value?.ToString() ?? "null").ToArray();
+            return true;
         }
 
         /// <summary>
@@ -69,8 +46,8 @@ namespace UsefulToolkit.Editor.Attributes
         /// </summary>
         /// <param name="target">描画中のオブジェクト</param>
         /// <param name="memberName">候補を持つメンバー名</param>
-        /// <param name="candidates">取り出した候補</param>
-        /// <returns>候補を取り出せた場合はtrue</returns>
+        /// <param name="candidates">取り出した候補。メンバーが null を返した場合は空</param>
+        /// <returns>メンバーが見つかり、列挙できる値か null を返した場合はtrue</returns>
         private static bool TryGetCandidates(UnityEngine.Object target, string memberName, out object[] candidates)
         {
             candidates = null;
@@ -98,8 +75,9 @@ namespace UsefulToolkit.Editor.Attributes
                     }
                     catch (TargetInvocationException)
                     {
-                        // 描画のたびに呼ばれるため、ログを繰り返さずに通常の入力欄へ戻す
-                        return false;
+                        // 描画のたびに呼ばれるため、ログを繰り返さずに候補なしとして扱う
+                        candidates = Array.Empty<object>();
+                        return true;
                     }
 
                     return TryToArray(value, out candidates);
@@ -114,69 +92,35 @@ namespace UsefulToolkit.Editor.Attributes
         /// </summary>
         private static bool TryToArray(object value, out object[] candidates)
         {
-            if (value is IEnumerable enumerable and not string)
+            switch (value)
             {
-                candidates = enumerable.Cast<object>().ToArray();
-                return true;
-            }
+                case null:
+                    candidates = Array.Empty<object>();
+                    return true;
 
-            candidates = null;
-            return false;
+                case IEnumerable enumerable and not string:
+                    candidates = enumerable.Cast<object>().ToArray();
+                    return true;
+
+                default:
+                    candidates = null;
+                    return false;
+            }
         }
 
-        private static bool IsSameValue(SerializedProperty property, object candidate, object currentValue)
+        /// <summary>
+        /// 候補を返すメンバーが無い、または列挙できない値を返すことを、(型, メンバー名) ごとに1回だけログに出す。
+        /// </summary>
+        private static void ReportMissingMember(UnityEngine.Object target, string memberName)
         {
-            // enum はシリアライズ値(基底の整数値)で比べる。候補側が enum 型でも整数でも一致させるため
-            if (property.propertyType == SerializedPropertyType.Enum)
-            {
-                return candidate != null && Convert.ToInt64(candidate) == Convert.ToInt64(currentValue);
-            }
+            if (target == null) return;
 
-            return Equals(candidate, currentValue);
-        }
+            var type = target.GetType();
+            if (!ReportedMissingMembers.Add((type, memberName))) return;
 
-        private static object GetValue(SerializedProperty property)
-        {
-            return property.propertyType switch
-            {
-                SerializedPropertyType.String => property.stringValue,
-                SerializedPropertyType.Integer => property.intValue,
-                SerializedPropertyType.Float => property.floatValue,
-                SerializedPropertyType.Boolean => property.boolValue,
-                SerializedPropertyType.Enum => property.intValue,
-                SerializedPropertyType.ObjectReference => property.objectReferenceValue,
-                _ => null
-            };
-        }
-
-        private static void SetValue(SerializedProperty property, object value)
-        {
-            switch (property.propertyType)
-            {
-                case SerializedPropertyType.String:
-                    property.stringValue = value?.ToString();
-                    break;
-
-                case SerializedPropertyType.Integer:
-                    property.intValue = Convert.ToInt32(value);
-                    break;
-
-                case SerializedPropertyType.Float:
-                    property.floatValue = Convert.ToSingle(value);
-                    break;
-
-                case SerializedPropertyType.Boolean:
-                    property.boolValue = Convert.ToBoolean(value);
-                    break;
-
-                case SerializedPropertyType.Enum:
-                    property.intValue = Convert.ToInt32(value);
-                    break;
-
-                case SerializedPropertyType.ObjectReference:
-                    property.objectReferenceValue = value as UnityEngine.Object;
-                    break;
-            }
+            Debug.LogError(
+                $"[UsefulToolkit] PullDownArray : {type.FullName} に、配列やリストを返すフィールドかプロパティ " +
+                $"[{memberName}] が見つかりませんでした。通常の入力欄で表示します。", target);
         }
     }
 }

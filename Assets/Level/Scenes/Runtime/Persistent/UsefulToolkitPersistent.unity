@@ -237,8 +237,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2b8e7cdae69d12a46966010812b1d0b5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UsefulToolkit.Input.Initialization.Runtime::UsefulToolkit.Initialization.InputInitializer
-  _actionAsset: {fileID: 0}
-  _startActionMap: 
+  _actionAsset: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
