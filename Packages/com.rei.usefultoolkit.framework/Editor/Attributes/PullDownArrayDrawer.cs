@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEditor;
@@ -14,50 +15,81 @@ namespace UsefulToolkit.Editor.Attributes
     [CustomPropertyDrawer(typeof(PullDownArrayAttribute))]
     public class PullDownArrayDrawer : PropertyDrawer
     {
+        private const string NoneLabel = "(なし)";
+        private const string MissingPrefix = "[missing] ";
+
         private const BindingFlags MemberBindingFlags =
             BindingFlags.Public | BindingFlags.NonPublic |
             BindingFlags.Static | BindingFlags.Instance |
             BindingFlags.DeclaredOnly;
+
+        /// <summary>メンバーが見つからないと既にログを出した (型, メンバー名) の組。</summary>
+        private static readonly HashSet<(Type, string)> ReportedMissingMembers = new();
 
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {
             var attr = (PullDownArrayAttribute)attribute;
             var target = property.serializedObject.targetObject;
 
-            // 候補が取れない場合は通常の入力欄に戻し、値を編集できる状態を保つ
-            if (!TryGetCandidates(target, attr.MemberName, out object[] candidates) || candidates.Length == 0)
+            // メンバー名の書き間違いは描画では直せないため、通常の入力欄で値を編集できる状態を保つ
+            if (!TryGetCandidates(target, attr.MemberName, out object[] candidates))
             {
+                ReportMissingMember(target, attr.MemberName);
                 EditorGUI.PropertyField(position, property, label);
                 return;
             }
 
+            // string は ScenePopup と同じく先頭を「(なし)」にし、空文字を未選択として扱う
+            bool hasNone = property.propertyType == SerializedPropertyType.String;
+            int offset = hasNone ? 1 : 0;
+
+            var options = new List<GUIContent>(candidates.Length + 2);
+            if (hasNone)
+            {
+                options.Add(new GUIContent(NoneLabel));
+            }
+
+            foreach (var candidate in candidates)
+            {
+                options.Add(new GUIContent(ToDisplayName(candidate)));
+            }
+
             object currentValue = GetValue(property);
-            int currentIndex = Array.FindIndex(candidates, candidate => IsSameValue(property, candidate, currentValue));
+            int current;
 
-            // 現在値が候補に無いとき、先頭の候補が選ばれているように見えないよう、現在値を先頭に足して選択中にする
-            bool missing = currentIndex < 0;
-            int offset = missing ? 1 : 0;
-
-            var displayNames = new GUIContent[candidates.Length + offset];
-            if (missing)
+            if (hasNone && string.IsNullOrEmpty((string)currentValue))
             {
-                displayNames[0] = new GUIContent($"(候補に無い: {currentValue ?? "null"})");
+                current = 0;
             }
-
-            for (int i = 0; i < candidates.Length; i++)
+            else
             {
-                displayNames[i + offset] = new GUIContent(candidates[i]?.ToString() ?? "null");
+                int found = Array.FindIndex(candidates, candidate => IsSameValue(property, candidate, currentValue));
+                if (found >= 0)
+                {
+                    current = found + offset;
+                }
+                else
+                {
+                    // 候補から消えた値も、先頭の候補が選ばれているように見せず、そのまま残して選択中にする
+                    options.Add(new GUIContent(MissingPrefix + ToDisplayName(currentValue)));
+                    current = options.Count - 1;
+                }
             }
-
-            int selectedIndex = missing ? 0 : currentIndex;
 
             EditorGUI.BeginProperty(position, label, property);
 
-            int newIndex = EditorGUI.Popup(position, label, selectedIndex, displayNames);
+            int selected = EditorGUI.Popup(position, label, current, options.ToArray());
 
-            if (newIndex != selectedIndex && newIndex >= offset)
+            if (selected != current)
             {
-                SetValue(property, candidates[newIndex - offset]);
+                if (hasNone && selected == 0)
+                {
+                    property.stringValue = string.Empty;
+                }
+                else if (selected >= offset && selected < offset + candidates.Length)
+                {
+                    SetValue(property, candidates[selected - offset]);
+                }
             }
 
             EditorGUI.EndProperty();
@@ -69,8 +101,8 @@ namespace UsefulToolkit.Editor.Attributes
         /// </summary>
         /// <param name="target">描画中のオブジェクト</param>
         /// <param name="memberName">候補を持つメンバー名</param>
-        /// <param name="candidates">取り出した候補</param>
-        /// <returns>候補を取り出せた場合はtrue</returns>
+        /// <param name="candidates">取り出した候補。メンバーが null を返した場合は空</param>
+        /// <returns>メンバーが見つかり、列挙できる値か null を返した場合はtrue</returns>
         private static bool TryGetCandidates(UnityEngine.Object target, string memberName, out object[] candidates)
         {
             candidates = null;
@@ -98,8 +130,9 @@ namespace UsefulToolkit.Editor.Attributes
                     }
                     catch (TargetInvocationException)
                     {
-                        // 描画のたびに呼ばれるため、ログを繰り返さずに通常の入力欄へ戻す
-                        return false;
+                        // 描画のたびに呼ばれるため、ログを繰り返さずに候補なしとして扱う
+                        candidates = Array.Empty<object>();
+                        return true;
                     }
 
                     return TryToArray(value, out candidates);
@@ -114,14 +147,43 @@ namespace UsefulToolkit.Editor.Attributes
         /// </summary>
         private static bool TryToArray(object value, out object[] candidates)
         {
-            if (value is IEnumerable enumerable and not string)
+            switch (value)
             {
-                candidates = enumerable.Cast<object>().ToArray();
-                return true;
-            }
+                case null:
+                    candidates = Array.Empty<object>();
+                    return true;
 
-            candidates = null;
-            return false;
+                case IEnumerable enumerable and not string:
+                    candidates = enumerable.Cast<object>().ToArray();
+                    return true;
+
+                default:
+                    candidates = null;
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// 候補を返すメンバーが無い、または列挙できない値を返すことを、(型, メンバー名) ごとに1回だけログに出す。
+        /// </summary>
+        private static void ReportMissingMember(UnityEngine.Object target, string memberName)
+        {
+            if (target == null) return;
+
+            var type = target.GetType();
+            if (!ReportedMissingMembers.Add((type, memberName))) return;
+
+            Debug.LogError(
+                $"[UsefulToolkit] PullDownArray : {type.FullName} に、配列やリストを返すフィールドかプロパティ " +
+                $"[{memberName}] が見つかりませんでした。通常の入力欄で表示します。", target);
+        }
+
+        /// <summary>
+        /// 候補の表示名を作る。Popup は '/' をサブメニューの区切りとして扱うため、見た目の近い文字に置き換える。
+        /// </summary>
+        private static string ToDisplayName(object value)
+        {
+            return (value?.ToString() ?? "null").Replace('/', '∕');
         }
 
         private static bool IsSameValue(SerializedProperty property, object candidate, object currentValue)
