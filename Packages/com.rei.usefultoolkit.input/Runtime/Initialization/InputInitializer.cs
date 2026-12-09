@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UsefulToolkit.Attributes;
@@ -22,10 +24,23 @@ namespace UsefulToolkit.Initialization
         private InputActionAsset _actionAsset;
 
         [SerializeField]
-        [Tooltip("開始時に有効にする ActionMap 名。空の場合は全ての ActionMap を有効にする。")]
-        private string _startActionMap;
+        [PullDownArray(nameof(ActionMapNames))]
+        [Tooltip("開始時に有効にする ActionMap。空の場合は全ての ActionMap を有効にする。")]
+        private string[] _startActionMaps;
 
         private InputState _inputState;
+
+        /// <summary>開始 ActionMap の候補。使う InputActionAsset が持つ ActionMap 名。</summary>
+        private string[] ActionMapNames
+        {
+            get
+            {
+                var actionAsset = ResolveActionAsset();
+                return actionAsset != null
+                    ? actionAsset.actionMaps.Select(actionMap => actionMap.name).ToArray()
+                    : Array.Empty<string>();
+            }
+        }
 
         /// <summary>
         /// InputState を生成して InputBoard へ登録する。
@@ -33,7 +48,7 @@ namespace UsefulToolkit.Initialization
         /// <param name="blackBoard">InputState の登録先</param>
         public override void Initialize(IBlackBoard blackBoard)
         {
-            var actionAsset = _actionAsset != null ? _actionAsset : InputSystem.actions;
+            var actionAsset = ResolveActionAsset();
 
             if (actionAsset == null)
             {
@@ -50,10 +65,18 @@ namespace UsefulToolkit.Initialization
                 return;
             }
 
-            _inputState = new InputState(actionAsset, _startActionMap);
+            _inputState = new InputState(actionAsset, _startActionMaps ?? Array.Empty<string>());
             inputBoard.RegisterGameState<IInputState>(_inputState);
 
             base.Initialize(blackBoard);
+        }
+
+        /// <summary>
+        /// 使う InputActionAsset を返す。未設定の場合は Project-wide Actions。
+        /// </summary>
+        private InputActionAsset ResolveActionAsset()
+        {
+            return _actionAsset != null ? _actionAsset : InputSystem.actions;
         }
 
         private void OnDestroy()

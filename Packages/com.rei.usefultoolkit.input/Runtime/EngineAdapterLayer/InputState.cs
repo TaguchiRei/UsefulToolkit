@@ -49,22 +49,30 @@ namespace UsefulToolkit.EngineAdapter.Input
         /// InputActionAssetを受け取り、開始時のActionMapを反映する。
         /// </summary>
         /// <param name="actionAsset">写しとして扱うInputActionAsset</param>
-        /// <param name="startActionMap">開始時に有効にするActionMap名。空の場合は全てのActionMapを有効にする</param>
-        /// <exception cref="ArgumentNullException">actionAssetがnullのときに出力</exception>
-        public InputState(InputActionAsset actionAsset, string startActionMap)
+        /// <param name="startActionMaps">開始時に有効にするActionMap名。空の名前と重複は無視し、残りが無い場合は全てのActionMapを有効にする</param>
+        /// <exception cref="ArgumentNullException">actionAssetかstartActionMapsがnullのときに出力</exception>
+        public InputState(InputActionAsset actionAsset, IReadOnlyList<string> startActionMaps)
         {
             _actionAsset = actionAsset ? actionAsset : throw new ArgumentNullException(nameof(actionAsset));
 
-            if (string.IsNullOrEmpty(startActionMap))
+            if (startActionMaps == null) throw new ArgumentNullException(nameof(startActionMaps));
+
+            for (int i = 0; i < startActionMaps.Count; i++)
+            {
+                string actionMapName = startActionMaps[i];
+
+                if (!string.IsNullOrEmpty(actionMapName) && !_activeActionMaps.Contains(actionMapName))
+                {
+                    _activeActionMaps.Add(actionMapName);
+                }
+            }
+
+            if (_activeActionMaps.Count == 0)
             {
                 foreach (var actionMap in _actionAsset.actionMaps)
                 {
                     _activeActionMaps.Add(actionMap.name);
                 }
-            }
-            else
-            {
-                _activeActionMaps.Add(startActionMap);
             }
 
             // 生成前のActionMapの有効状態は不定なので、全て無効にしてから反映する

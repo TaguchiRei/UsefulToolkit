@@ -15,7 +15,7 @@ MonoBehaviour:
   m_DefaultGroup: 885d34f20c2a69548bf010fdb4151c77
   m_currentHash:
     serializedVersion: 2
-    Hash: 4cfd7c7701bcea4dc6c35787512c9c5a
+    Hash: 00000000000000000000000000000000
   m_OptimizeCatalogSize: 0
   m_BuildRemoteCatalog: 1
   m_CatalogRequestsTimeout: 0
@@ -62,6 +62,7 @@ MonoBehaviour:
   m_overridePlayerVersion: '[UnityEditor.PlayerSettings.bundleVersion]'
   m_GroupAssets:
   - {fileID: 11400000, guid: 58e48c571eb1add4c821e780497581ed, type: 2}
+  - {fileID: 11400000, guid: 9d81edab7b832a5439274c72ef1003ad, type: 2}
   m_BuildSettings:
     m_LogResourceManagerExceptions: 1
     m_BundleBuildPath: Temp/com.unity.addressables/AssetBundles
@@ -102,6 +103,9 @@ MonoBehaviour:
     m_LabelNames:
     - default
     - cubes
+    - commonA
+    - commonB
+    - commonC
   m_SchemaTemplates: []
   m_GroupTemplateObjects:
   - {fileID: 11400000, guid: 048dc5e47b3facd4aa751adfc2d87818, type: 2}

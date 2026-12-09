@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: CommonA
+  m_EditorClassIdentifier: Unity.Addressables.Editor::UnityEditor.AddressableAssets.Settings.AddressableAssetGroup
+  m_GroupName: CommonA
+  m_GUID: c357b6d54babf1740869a00a9336b018
+  m_SerializeEntries:
+  - m_GUID: 8bf596b7691dce949b495f565fed41d6
+    m_Address: SelectButton
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - commonA
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: 3e9a01899c823a844a2eca876da0c7ae, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: b3e81b77a08391240970328e0d0cd676, type: 2}
+    - {fileID: 11400000, guid: 9480461c600a8fd4e8332d5e870d794f, type: 2}
